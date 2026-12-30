@@ -393,7 +393,7 @@ export default () => {
     };
 
     const setSubmap = mode => {
-        Utils.execAsync(['hyprctl', 'dispatch', `hl.dsp.submap("${mode}")`]).catch(() => { });
+        Utils.execAsync(['hypr-control', 'dispatch', `hl.dsp.submap("${mode}")`]).catch(() => { });
     };
 
     const open = async () => {

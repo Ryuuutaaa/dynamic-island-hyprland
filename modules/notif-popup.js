@@ -505,11 +505,11 @@ export default () => {
         // tanpa id (jarang): fokuskan window aplikasi sumber kalau ada
         const query = String(item.app || '').toLowerCase();
         if (query) {
-            Utils.execAsync(['hyprctl', '-j', 'clients'])
+            Utils.execAsync(['hypr-status', 'query', 'clients'])
                 .then(raw => {
                     const hit = JSON.parse(raw).find(c =>
                         `${c.class} ${c.title}`.toLowerCase().includes(query));
-                    if (hit) Utils.execAsync(['hyprctl', 'dispatch', `hl.dsp.focus({window="address:${hit.address}"})`]);
+                    if (hit) Utils.execAsync(['hypr-control', 'dispatch', `hl.dsp.focus({window="address:${hit.address}"})`]);
                 })
                 .catch(() => { });
         }

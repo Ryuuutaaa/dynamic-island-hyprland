@@ -1,4 +1,5 @@
 import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
 import Gdk from 'gi://Gdk?version=3.0';
 import Gtk from 'gi://Gtk?version=3.0';
 import Cairo from 'gi://cairo?version=1.0';
@@ -314,18 +315,52 @@ function DynamicIsland() {
     // Rect monitor di-cache bersama oleh modules/monitor.js: pengecekan
     // pointer dan penentuan monitor window memakai satu hasil `hyprctl -j
     // monitors`, diperbarui saat monitor fokus berubah.
+    // Baca posisi pointer langsung lewat socket1 Hyprland (0 fork per 100ms),
+    // dengan fallback `hypr-status query cursorpos` bila env tidak tersedia.
+    const hyprSocketPath = (() => {
+        const sig = GLib.getenv('HYPRLAND_INSTANCE_SIGNATURE');
+        if (!sig) return null;
+        const runtime = GLib.getenv('XDG_RUNTIME_DIR') || '/tmp';
+        const modern = `${runtime}/hypr/${sig}/.socket.sock`;
+        if (GLib.file_test(modern, GLib.FileTest.EXISTS)) return modern;
+        const legacy = `/tmp/hypr/${sig}/.socket.sock`;
+        return GLib.file_test(legacy, GLib.FileTest.EXISTS) ? legacy : null;
+    })();
+
+    const queryCursorPos = async () => {
+        if (hyprSocketPath) {
+            try {
+                const client = new Gio.SocketClient();
+                client.set_timeout(1);
+                const conn = client.connect(Gio.UnixSocketAddress.new(hyprSocketPath), null);
+                try {
+                    const out = conn.get_output_stream();
+                    out.write_all('j/cursorpos', null);
+                    const inp = conn.get_input_stream();
+                    const chunks = [];
+                    while (true) {
+                        const bytes = inp.read_bytes(1024, null);
+                        if (!bytes || bytes.get_size() === 0) break;
+                        chunks.push(new TextDecoder().decode(bytes.toArray()));
+                    }
+                    return JSON.parse(chunks.join(''));
+                } finally {
+                    conn.close(null);
+                }
+            } catch (_) { }
+        }
+        return JSON.parse(await Utils.execAsync(['hypr-status', 'query', 'cursorpos']));
+    };
+
     const pointerOnIsland = async () => {
         try {
-            // hyprctl -j dipakai karena objek `Hyprland.active.monitor` dari
-            // AGS tidak punya field x/width (rect jadi NaN -> pointer selalu
-            // dianggap di luar, hover lepas setiap ada crossing).
             let monRect = focusedRect();
             if (!monRect) {
                 const rects = await refreshMonitors();
                 monRect = rects.find(m => m.focused) ?? null;
             }
             if (!monRect) return false;
-            const cursor = JSON.parse(await Utils.execAsync(['hyprctl', '-j', 'cursorpos']));
+            const cursor = await queryCursorPos();
             if (!Number.isFinite(cursor?.x) || !Number.isFinite(cursor?.y)) return false;
 
             const w = geo.w + 2 * geo.ear;
@@ -793,14 +828,8 @@ function DynamicIsland() {
     const applySubmap = async () => {
         submapRunning = true;
         try {
-            const current = String(await Utils.execAsync(['hyprctl', 'submap'])).trim();
-            // Baca ulang setelah await: suppressNav(true) bisa terjadi saat
-            // query masih berjalan (rofi baru dibuka).
-            const want = navActive;
-            if (want && current === 'default')
-                await Utils.execAsync(['hyprctl', 'dispatch', `hl.dsp.submap("${SUBMAP}")`]);
-            else if (!want && current === SUBMAP)
-                await Utils.execAsync(['hyprctl', 'dispatch', 'hl.dsp.submap("reset")']);
+            const want = navActive ? 'on' : 'off';
+            await Utils.execAsync(['hypr-control', 'submap-sync', SUBMAP, want]);
         }
         catch (_) {
             // Hyprland tidak tersedia: navigasi keyboard memang tidak aktif.
@@ -861,7 +890,7 @@ function DynamicIsland() {
             submapTimer = 0;
         }
         try {
-            await Utils.execAsync(['hyprctl', 'dispatch', 'hl.dsp.submap("reset")']);
+            await Utils.execAsync(['hypr-control', 'dispatch', 'hl.dsp.submap("reset")']);
         } catch (_) { }
     };
 
@@ -1095,7 +1124,7 @@ function mountIsland() {
         if (clickAway) clickAway.visible = false;
         hovered.value = false;
         // submap keyboard bisa tertinggal aktif kalau window mati saat nav tampil
-        Utils.execAsync(['hyprctl', 'dispatch', 'hl.dsp.submap("reset")']).catch(() => { });
+        Utils.execAsync(['hypr-control', 'dispatch', 'hl.dsp.submap("reset")']).catch(() => { });
 
         const win = DynamicIsland();
         App.addWindow(win);

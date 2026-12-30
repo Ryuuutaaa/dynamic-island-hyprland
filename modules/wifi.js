@@ -1,15 +1,14 @@
 import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
 import Variable from 'resource:///com/github/Aylur/ags/variable.js';
 import * as Utils from 'resource:///com/github/Aylur/ags/utils.js';
 import CONFIG from '../config.js';
 import { page } from '../state.js';
 
-// NetworkManager lewat nmcli. Halaman ini menangani dua jenis jaringan:
-//   - WPA/WPA2/WPA3 biasa: password diminta lewat rofi lalu dikirim ke nmcli.
-//   - Captive portal: WiFi tersambung tetapi butuh login lewat halaman web.
-//     NetworkManager menandainya sebagai connectivity "portal"; tombol
-//     "Buka halaman login" membuka URL yang di-redirect oleh portal itu.
+// NetworkManager lewat binary Rust `nm-ctl` (D-Bus langsung, tanpa nmcli
+// berulang maupun file password sementara di /tmp).
 
+const NM_CTL = `${GLib.get_home_dir()}/.local/bin/nm-ctl`;
 const SCAN_SECONDS = () => Math.max(5, Number(CONFIG.wifi?.scanSeconds ?? 20));
 const AUTO_PORTAL = () => CONFIG.wifi?.autoPortal !== false;
 const CHECK_URL = () => CONFIG.wifi?.portalUrl || 'http://connectivity-check.ubuntu.com/';
@@ -32,22 +31,6 @@ const update = patch => { wifi.value = { ...wifi.value, ...patch }; };
 
 const textOf = error => String(error?.message ?? error ?? '').replace(/\s+/g, ' ').trim();
 
-// nmcli -t meng-escape ':' di dalam SSID sebagai '\:'; pisahkan dengan sadar
-// escape supaya nama jaringan seperti "Kopi: Senja" tetap utuh.
-const splitTerse = line => {
-    const out = [];
-    let cur = '';
-    let escape = false;
-    for (const ch of line) {
-        if (escape) { cur += ch; escape = false; }
-        else if (ch === '\\') escape = true;
-        else if (ch === ':') { out.push(cur); cur = ''; }
-        else cur += ch;
-    }
-    out.push(cur);
-    return out;
-};
-
 let savedProfiles = new Set();
 let portalNotified = '';
 
@@ -65,18 +48,6 @@ const notifyPortal = ssid => {
         `${ssid} · klik untuk membuka halaman login`,
         "['default', 'Buka login']", '{}', '15000',
     ]).catch(() => { });
-};
-
-const refreshProfiles = async () => {
-    try {
-        const out = await Utils.execAsync(['nmcli', '-t', '-f', 'NAME,TYPE', 'connection', 'show']);
-        savedProfiles = new Set(out.split('\n')
-            .map(splitTerse)
-            .filter(cols => cols[1] === '802-11-wireless')
-            .map(cols => cols[0]));
-    } catch (_) {
-        savedProfiles = new Set();
-    }
 };
 
 export const isSaved = ssid => savedProfiles.has(ssid);
@@ -98,36 +69,12 @@ export async function scan(rescan = false) {
     if (wifi.value.scanning) return;
     update({ scanning: true });
     try {
-        await refreshProfiles();
-        if (rescan)
-            await Utils.execAsync(['nmcli', 'device', 'wifi', 'rescan']).catch(() => { });
-        const out = await Utils.execAsync(
-            ['nmcli', '-t', '-f', 'IN-USE,SSID,SIGNAL,SECURITY', 'device', 'wifi', 'list']);
-
-        // nmcli mencantumkan satu baris per BSSID; gabungkan per SSID dan
-        // ambil sinyal terkuat supaya daftar tidak penuh duplikat.
-        const bySsid = new Map();
-        for (const line of out.split('\n')) {
-            const [use, ssid, signal, security] = splitTerse(line);
-            if (!ssid) continue;
-            const entry = {
-                ssid,
-                signal: Number(signal) || 0,
-                security: security || '',
-                inUse: String(use || '').trim() === '*',
-                saved: savedProfiles.has(ssid),
-            };
-            const prev = bySsid.get(ssid);
-            if (!prev || entry.inUse || entry.signal > prev.signal)
-                bySsid.set(ssid, entry);
-        }
-
-        const networks = [...bySsid.values()].sort((a, b) =>
-            (Number(b.inUse) - Number(a.inUse))
-            || (Number(b.saved) - Number(a.saved))
-            || (b.signal - a.signal)
-            || a.ssid.localeCompare(b.ssid));
-        update({ networks, error: '' });
+        const argv = rescan ? [NM_CTL, 'scan', '--rescan'] : [NM_CTL, 'scan'];
+        const raw = await Utils.execAsync(argv);
+        const networks = JSON.parse(raw);
+        const list = Array.isArray(networks) ? networks : [];
+        savedProfiles = new Set(list.filter(n => n.saved).map(n => n.ssid));
+        update({ networks: list, error: '' });
     } catch (error) {
         update({ error: textOf(error) || 'Gagal memindai jaringan.' });
     } finally {
@@ -143,46 +90,13 @@ export async function refreshConnection() {
     let connectivity = '';
 
     try {
-        enabled = String(await Utils.execAsync(['nmcli', 'radio', 'wifi'])).trim() === 'enabled';
+        const st = JSON.parse(await Utils.execAsync([NM_CTL, 'status']));
+        enabled = Boolean(st?.enabled);
+        iface = String(st?.iface ?? '');
+        connected = String(st?.connected ?? '');
+        ip = String(st?.ip ?? '');
+        connectivity = String(st?.connectivity ?? '');
     } catch (_) { }
-
-    if (enabled) {
-        if (!iface) {
-            try {
-                const out = await Utils.execAsync(['nmcli', '-t', '-f', 'DEVICE,TYPE', 'device', 'status']);
-                const row = out.split('\n').map(splitTerse).find(cols => cols[1] === 'wifi');
-                iface = row?.[0] ?? '';
-            } catch (_) { }
-        }
-        if (iface) {
-            try {
-                const out = await Utils.execAsync(
-                    ['nmcli', '-t', '-f', 'GENERAL.STATE,GENERAL.CONNECTION,GENERAL.IP4-CONNECTIVITY',
-                        'device', 'show', iface]);
-                const fields = {};
-                for (const line of out.split('\n')) {
-                    const at = line.indexOf(':');
-                    if (at > 0) fields[line.slice(0, at)] = line.slice(at + 1);
-                }
-                if (/\(connected\)/.test(fields['GENERAL.STATE'] ?? ''))
-                    connected = fields['GENERAL.CONNECTION'] ?? '';
-                const state = fields['GENERAL.IP4-CONNECTIVITY'] ?? '';
-                connectivity = /portal/i.test(state) ? 'portal'
-                    : /limited/i.test(state) ? 'limited'
-                        : /full/i.test(state) ? 'full'
-                            : /none/i.test(state) ? 'none' : '';
-                if (connected) {
-                    try {
-                        const addrs = await Utils.execAsync(
-                            ['nmcli', '-g', 'IP4.ADDRESS', 'device', 'show', iface]);
-                        ip = addrs.split('\n')
-                            .map(line => line.split('/')[0].trim())
-                            .find(Boolean) ?? '';
-                    } catch (_) { }
-                }
-            } catch (_) { }
-        }
-    }
 
     if (connected !== wifi.value.connected && wifi.value.portalOpened && connected !== wifi.value.portalOpened)
         update({ portalOpened: '' });
@@ -191,13 +105,9 @@ export async function refreshConnection() {
         portalNotified = '';
         if (wifi.value.portalUrl) update({ portalUrl: '' });
     } else if (connected && portalNotified !== connected) {
-        // Sekali per sesi portal. detectPortal() mencoba meng-cache URL login
-        // lebih awal supaya klik notifikasi tidak perlu menunggu curl.
         portalNotified = connected;
         notifyPortal(connected);
         detectPortal().catch(() => { });
-        // Auto-open juga di sini: NM kadang baru melaporkan "portal" beberapa
-        // detik setelah connect(), jadi cek sekali di connect() saja tidak cukup.
         if (AUTO_PORTAL() && wifi.value.portalOpened !== connected) {
             update({ portalOpened: connected });
             openPortal();
@@ -238,30 +148,28 @@ const askPassword = async ssid => {
     }
 };
 
-// Password dikirim lewat stdin (`nmcli --ask`) dari file 0600, bukan argumen
-// perintah: /proc/<pid>/cmdline bisa dibaca user lain dan akan membocorkan
-// password kalau ditaruh di argv.
-const connectWithPassword = async (ssid, password) => {
-    const file = GLib.build_filenamev([
-        GLib.get_user_runtime_dir(),
-        `dyn-island-wifi-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-    ]);
-    GLib.file_set_contents(file, `${password}\n`);
+// Password dikirim lewat pipe stdin ke `nm-ctl` (tanpa file temp & tanpa argv).
+const connectWithPassword = (ssid, password) => new Promise((resolve, reject) => {
     try {
-        await Utils.execAsync(['chmod', '600', file]);
-        try {
-            await Utils.execAsync(
-                ['sh', '-c', 'nmcli --ask device wifi connect "$1" < "$2"', 'sh', ssid, file]);
-        } catch (error) {
-            // Sebagian versi nmcli menolak membaca secret non-TTY; jalur
-            // cadangan memakai argumen (hanya jika stdin benar-benar gagal).
-            if (!/secret/i.test(textOf(error))) throw error;
-            await Utils.execAsync(['nmcli', 'device', 'wifi', 'connect', ssid, 'password', password]);
-        }
-    } finally {
-        Utils.execAsync(['rm', '-f', file]).catch(() => { });
+        const proc = Gio.Subprocess.new(
+            [NM_CTL, 'connect', ssid, '--stdin-password'],
+            Gio.SubprocessFlags.STDIN_PIPE
+                | Gio.SubprocessFlags.STDOUT_PIPE
+                | Gio.SubprocessFlags.STDERR_PIPE,
+        );
+        proc.communicate_utf8_async(`${password}\n`, null, (self, res) => {
+            try {
+                const [, , stderr] = self.communicate_utf8_finish(res);
+                if (self.get_successful()) resolve();
+                else reject(new Error((stderr || '').trim() || 'Gagal menyambung.'));
+            } catch (err) {
+                reject(err);
+            }
+        });
+    } catch (err) {
+        reject(err);
     }
-};
+});
 
 export async function connect(ssid, passwordOverride = null) {
     if (wifi.value.busy) return;
@@ -282,12 +190,10 @@ export async function connect(ssid, passwordOverride = null) {
 
     update({ busy: ssid, error: '' });
     try {
-        if (saved && password === null)
-            await Utils.execAsync(['nmcli', 'connection', 'up', 'id', ssid]);
-        else if (password)
+        if (password)
             await connectWithPassword(ssid, password);
         else
-            await Utils.execAsync(['nmcli', 'device', 'wifi', 'connect', ssid]);
+            await Utils.execAsync([NM_CTL, 'connect', ssid]);
     } catch (error) {
         update({ busy: '', error: friendlyError(error) });
         await refreshConnection();
@@ -309,7 +215,7 @@ export async function disconnect() {
     if (!wifi.value.iface) return;
     update({ error: '' });
     try {
-        await Utils.execAsync(['nmcli', 'device', 'disconnect', wifi.value.iface]);
+        await Utils.execAsync([NM_CTL, 'disconnect']);
     } catch (error) {
         update({ error: friendlyError(error) });
     }
@@ -322,7 +228,7 @@ export async function disconnect() {
 export async function toggleRadio() {
     const next = wifi.value.enabled ? 'off' : 'on';
     try {
-        await Utils.execAsync(['nmcli', 'radio', 'wifi', next]);
+        await Utils.execAsync([NM_CTL, 'radio', next]);
     } catch (error) {
         update({ error: friendlyError(error) });
     }

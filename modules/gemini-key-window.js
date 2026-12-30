@@ -323,13 +323,13 @@ export default () => {
         // Submap `chat` menangkap Escape di level compositor; bind-nya
         // mengarah ke penutup window yang aktif (lihat setupKeyEscape).
         Utils.timeout(150, () => {
-            Utils.execAsync(['hyprctl', 'dispatch', 'hl.dsp.submap("chat")']).catch(() => { });
+            Utils.execAsync(['hypr-control', 'dispatch', 'hl.dsp.submap("chat")']).catch(() => { });
         });
     };
 
     const close = () => {
         clearFocusTimers();
-        Utils.execAsync(['hyprctl', 'dispatch', 'hl.dsp.submap("reset")']).catch(() => { });
+        Utils.execAsync(['hypr-control', 'dispatch', 'hl.dsp.submap("reset")']).catch(() => { });
         App.closeWindow(NAME);
         try { globalThis.dynIsland?.suppressNav?.(false); } catch (_) { }
     };
@@ -346,7 +346,7 @@ export default () => {
     win.connect('map', () => { refresh(); focusEntry(); });
     win.connect('unmap', () => {
         clearFocusTimers();
-        Utils.execAsync(['hyprctl', 'dispatch', 'hl.dsp.submap("reset")']).catch(() => { });
+        Utils.execAsync(['hypr-control', 'dispatch', 'hl.dsp.submap("reset")']).catch(() => { });
     });
 
     globalThis.geminiKeyWindow = { open, close, toggle: () => (win.visible ? close() : open()), win, entry };

@@ -308,13 +308,13 @@ export default ({ configDir, readUrl, saveUrl, clearUrl, refreshCalendar }) => {
         App.openWindow(NAME);
         focusEntry();
         Utils.timeout(150, () => {
-            Utils.execAsync(['hyprctl', 'dispatch', 'hl.dsp.submap("chat")']).catch(() => { });
+            Utils.execAsync(['hypr-control', 'dispatch', 'hl.dsp.submap("chat")']).catch(() => { });
         });
     };
 
     const close = () => {
         clearFocusTimers();
-        Utils.execAsync(['hyprctl', 'dispatch', 'hl.dsp.submap("reset")']).catch(() => { });
+        Utils.execAsync(['hypr-control', 'dispatch', 'hl.dsp.submap("reset")']).catch(() => { });
         App.closeWindow(NAME);
         try { globalThis.dynIsland?.suppressNav?.(false); } catch (_) { }
     };
@@ -331,7 +331,7 @@ export default ({ configDir, readUrl, saveUrl, clearUrl, refreshCalendar }) => {
     win.connect('map', () => { refresh(); focusEntry(); });
     win.connect('unmap', () => {
         clearFocusTimers();
-        Utils.execAsync(['hyprctl', 'dispatch', 'hl.dsp.submap("reset")']).catch(() => { });
+        Utils.execAsync(['hypr-control', 'dispatch', 'hl.dsp.submap("reset")']).catch(() => { });
     });
     win.hook(calendar, () => { if (win.visible) refresh(); });
 
