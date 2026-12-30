@@ -75,11 +75,12 @@ export default () => {
     const pane = Widget.Scrollable({
         className: 'dyn-island-todo-pane',
         hscroll: 'never',
-        vscroll: 'external',
+        vscroll: 'automatic',
     });
     const list = Widget.Box({ className: 'dyn-island-todo-list', vertical: true, spacing: 2 });
     pane.child = list;
     pane.set_size_request(PAGE_W, LIST_H);
+    pane.set_overlay_scrolling(false);
 
     const scrollPane = event => {
         const dy = scrollDelta(event);

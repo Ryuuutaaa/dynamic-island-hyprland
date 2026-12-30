@@ -179,10 +179,11 @@ export default () => {
     const pane = Widget.Scrollable({
         className: 'dyn-island-bt-pane',
         hscroll: 'never',
-        vscroll: 'external',
+        vscroll: 'automatic',
     });
     pane.child = list;
     pane.set_size_request(PAGE_W, LIST_FULL);
+    pane.set_overlay_scrolling(false);
 
     const scrollPane = event => {
         const dy = scrollDelta(event);

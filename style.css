@@ -176,7 +176,7 @@ tooltip > box {
 }
 .dyn-island-nav-btn:active {
     background-color: __ACCENT__;
-    color: __BG__;
+    color: __FG__;
 }
 .dyn-island-nav-arrow {
     font-size: 9.5px;
@@ -580,7 +580,7 @@ tooltip > box {
 }
 .dyn-island-ctl:active {
     background-color: __ACCENT__;
-    color: __BG__;
+    color: __FG__;
 }
 .dyn-island-ctl-icon {
     font-size: 15px;
@@ -637,7 +637,7 @@ tooltip > box {
     transition: 140ms ease-out;
 }
 .dyn-island-lyrics-retry:hover {
-    background-color: rgba(255, 255, 255, 0.16);
+    background-color: __SURFACE_HOVER__;
 }
 
 /* ── pomodoro ───────────────────────────────────────────────── */
@@ -665,7 +665,7 @@ tooltip > box {
 }
 .dyn-island-pill:active {
     background-color: __ACCENT__;
-    color: __BG__;
+    color: __FG__;
 }
 .dyn-island-pill-label {
     font-size: 11px;
@@ -1686,7 +1686,7 @@ tooltip > box {
 .standup-save label {
     font-size: 11px;
     font-weight: 600;
-    color: #14161a;
+    color: __FG__;
 }
 
 .standup-dismiss {
@@ -1952,7 +1952,7 @@ tooltip > box {
 .dyn-island-timer-play label {
     font-size: 11px;
     font-weight: 700;
-    color: #14161a;
+    color: __FG__;
 }
 
 .dyn-island-timer-play.is-running {
@@ -2019,6 +2019,11 @@ tooltip > box {
 }
 .dyn-island-stats-footer-row {
     min-width: 428px;
+    border-radius: 6px;
+    transition: 140ms ease-out;
+}
+.dyn-island-stats-footer-row:hover {
+    background-color: __SURFACE_DIM__;
 }
 .dyn-island-stats-footer {
     font-size: 9.5px;

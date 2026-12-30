@@ -74,8 +74,9 @@ export function buildCss(template) {
         __FG__: palette.fg,
         __ACCENT__: palette.accent,
         __ACCENT2__: palette.accent2,
-        // muted sesuai token 0.55-0.62; hover/strong tetap state, bukan surface.
-        __MUTED__: rgba(palette.muted, 0.62),
+        // Pakai turunan fg agar kontras di notch #000 selalu lolos WCAG AA (>= 4.5:1)
+        // meski color4 dari wallust terlalu gelap.
+        __MUTED__: rgba(palette.fg, 0.64),
         __BG_SOLID__: rgba(NOTCH_COLOR, NOTCH_ALPHA),
         // widget desktop: kaca gelap semi-transparan di atas wallpaper
         __GLASS__: rgba(palette.bg, 0.58),

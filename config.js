@@ -60,9 +60,9 @@ export default {
     transition: 'crossfade',
     transitionDuration: 180,
 
-    // konten: keluar .2s, masuk .32s dengan delay .2s (Nusa)
-    contentDelay: 200,
-    contentFade: 320,
+    // konten: keluar .2s, masuk .2s dengan delay .09s agar responsif
+    contentDelay: 90,
+    contentFade: 200,
 
     // ── modul & notch tertutup (prinsip Poni) ──────────────────────
     // Halaman yang ikut navigasi (dot + panah). Yang dimatikan tetap ada di
@@ -92,8 +92,8 @@ export default {
     // belum selesai), 'water' (progres air), 'date' (tanggal, fallback).
     closedIndicators: ['music', 'pomodoro', 'todo', 'date'],
 
-    // batas karakter sebelum teks dipotong (kartu 420 lebar, peek 310)
-    mediaMaxChars: 22,
+    // batas karakter sebelum teks dipotong (expanded.w = 468)
+    mediaMaxChars: 26,
     notifyMaxChars: 34,
 
     // KALENDER — satu URL iCal (Google/Outlook "secret address") atau path file

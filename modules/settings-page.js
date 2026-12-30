@@ -23,6 +23,7 @@ const MODULE_LABELS = [
     ['standup', 'Standup'],
     ['shelf', 'Rak'],
     ['bluetooth', 'Bluetooth'],
+    ['wifi', 'Wi-Fi'],
     ['prayer', 'Sholat'],
     ['chat', 'Chat'],
 ];
