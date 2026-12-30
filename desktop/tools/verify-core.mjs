@@ -90,14 +90,20 @@ check('formatDate', formatDate(DAY), 'Minggu, 22 November');
 check('formatDateShort', formatDateShort(DAY), '22 Nov');
 
 // ── iCal ────────────────────────────────────────────────────────────────
+// Pakai tanggal relatif hari ini: parseIcsEvents membuang event di luar
+// jendela lookback 7 hari, jadi tanggal hardcoded akan basi seiring waktu.
+const eventDay = new Date();
+eventDay.setHours(0, 0, 0, 0);
+const pad2 = value => String(value).padStart(2, '0');
+const icsDay = `${eventDay.getFullYear()}${pad2(eventDay.getMonth() + 1)}${pad2(eventDay.getDate())}`;
 const ics = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'BEGIN:VEVENT',
     'UID:uji-1',
     'SUMMARY:Rapat Uji',
-    'DTSTART:20261122T090000',
-    'DTEND:20261122T100000',
+    `DTSTART:${icsDay}T090000`,
+    `DTEND:${icsDay}T100000`,
     'LOCATION:Ruang 1',
     'END:VEVENT',
     'END:VCALENDAR',
@@ -116,8 +122,8 @@ const dailyIcs = [
     'BEGIN:VEVENT',
     'UID:uji-rrule',
     'SUMMARY:Harian',
-    'DTSTART:20261122T090000',
-    'DTEND:20261122T093000',
+    `DTSTART:${icsDay}T090000`,
+    `DTEND:${icsDay}T093000`,
     'RRULE:FREQ=DAILY;COUNT=5',
     'END:VEVENT',
     'END:VCALENDAR',
@@ -126,7 +132,9 @@ const daily = parseIcsEvents(dailyIcs);
 expect('RRULE DAILY diperluas', daily.length >= 2, `${daily.length} kejadian`);
 
 // Event yang sudah lewat tidak dipilih sebagai "berikutnya".
-const now = Date.parse('2026-11-22T12:00:00');
+const now = new Date(
+    eventDay.getFullYear(), eventDay.getMonth(), eventDay.getDate(), 12, 0, 0,
+).getTime();
 check('chooseNext melewati event lampau', chooseNextEvent(events, now), null);
 
 // ── pemilihan model Gemini ──────────────────────────────────────────────
