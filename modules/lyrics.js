@@ -2,8 +2,6 @@ import Variable from 'resource:///com/github/Aylur/ags/variable.js';
 import * as Utils from 'resource:///com/github/Aylur/ags/utils.js';
 import Mpris from 'resource:///com/github/Aylur/ags/service/mpris.js';
 
-const API = 'https://lrclib.net/api/get';
-const USER_AGENT = 'dynamic-iland-ags/1.0 (https://rama2555.github.io/nusa/)';
 const CACHE_LIMIT = 40;
 
 // { key, status: idle|loading|synced|plain|instrumental|none|error, lines: [{time,text}], title }
@@ -16,33 +14,6 @@ const activePlayer = () =>
     Mpris.players.find(player => player.play_back_status === 'Playing')
     || Mpris.players[0]
     || null;
-
-// [mm:ss.xx] teks  (bisa juga [mm:ss] atau [mm:ss.xxx])
-const LRC_LINE = /^\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]\s?(.*)$/;
-
-function parseLrc(text) {
-    const lines = [];
-    for (const raw of text.split('\n')) {
-        const match = raw.match(LRC_LINE);
-        if (!match) continue;
-        const minutes = Number(match[1]);
-        const seconds = Number(match[2]);
-        const fraction = match[3] ? Number(match[3].padEnd(3, '0')) / 1000 : 0;
-        const content = match[4].trim();
-        if (!content) continue;
-        lines.push({ time: minutes * 60 + seconds + fraction, text: content });
-    }
-    lines.sort((a, b) => a.time - b.time);
-    return lines;
-}
-
-function parsePlain(text) {
-    return text
-        .split('\n')
-        .map(line => line.trim())
-        .filter(Boolean)
-        .map(text => ({ time: -1, text }));
-}
 
 // AGS memakai "Unknown artist"/"Unknown title" kalau metadata kosong, dan
 // MPRIS kadang melaporkan suara notifikasi (log: "(43) WhatsApp") sebagai lagu.
@@ -79,27 +50,15 @@ async function load(player) {
     lyrics.value = { key, status: 'loading', lines: [], title, source: 'LRCLIB' };
 
     try {
-        // Catatan: Utils.fetch (libsoup3) mengembalikan HTTP 400 untuk SEMUA
-        // request di mesin ini (termasuk example.com), jadi pakai curl.
-        // Diuji: URL + User-Agent yang sama lewat curl -> 200.
-        const url = `${API}?artist_name=${encodeURIComponent(artist)}`
-            + `&track_name=${encodeURIComponent(title)}`;
-        const raw = await Utils.execAsync([
-            'curl', '-fsS', '--connect-timeout', '5', '--max-time', '15', '-A', USER_AGENT, url,
-        ]);
-        const data = JSON.parse(raw);
-
-        let value;
-        if (data.instrumental) {
-            value = { key, status: 'instrumental', lines: [], title, source: 'LRCLIB' };
-        } else {
-            const synced = data.syncedLyrics ? parseLrc(data.syncedLyrics) : [];
-            value = synced.length
-                ? { key, status: 'synced', lines: synced, title, source: 'LRCLIB' }
-                : data.plainLyrics
-                    ? { key, status: 'plain', lines: parsePlain(data.plainLyrics), title, source: 'LRCLIB' }
-                    : { key, status: 'none', lines: [], title, source: 'LRCLIB' };
-        }
+        const raw = await Utils.execAsync(['island-lyrics', artist, title]);
+        const parsed = JSON.parse(raw);
+        const value = {
+            key,
+            status: parsed.status,
+            lines: parsed.lines || [],
+            title,
+            source: 'LRCLIB',
+        };
         publish(key, value);
         console.log(`[dyn-island] lyrics ${key}: ${value.status} (${value.lines.length} baris)`);
     } catch (error) {

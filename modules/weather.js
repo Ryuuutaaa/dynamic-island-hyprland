@@ -11,7 +11,6 @@ import CONFIG from '../config.js';
 
 const DIR = `${GLib.get_user_data_dir()}/dynamic-iland`;
 const FILE = `${DIR}/weather.json`;
-const API = 'https://api.open-meteo.com/v1/forecast';
 
 // WMO weather code -> label + glyph Nerd Font (FA: sun/moon/cloud/tint/snow/bolt)
 const CODES = {
@@ -93,23 +92,15 @@ const readCache = () => {
     }
 };
 
-const writeCache = value => {
-    try {
-        GLib.mkdir_with_parents(DIR, 0o755);
-        GLib.file_set_contents(FILE, JSON.stringify(value));
-    } catch (_) { }
-};
-
 const buildUrl = () => {
     const { latitude, longitude } = coords();
     const unit = CONFIG.weather?.units === 'fahrenheit' ? 'fahrenheit' : 'celsius';
-    return `${API}?latitude=${latitude}&longitude=${longitude}`
-        + '&current=temperature_2m,apparent_temperature,is_day,weather_code,'
-        + 'wind_speed_10m,relative_humidity_2m'
-        + '&hourly=temperature_2m,weather_code,is_day'
-        + '&daily=weather_code,temperature_2m_max,temperature_2m_min'
-        + '&timezone=auto&forecast_days=5'
-        + `&temperature_unit=${unit}&wind_speed_unit=kmh`;
+    return {
+        latitude,
+        longitude,
+        unit,
+        city: coords().city,
+    };
 };
 
 let inFlight = false;
@@ -118,39 +109,14 @@ export async function refreshWeather() {
     if (inFlight) return weather.value;
     inFlight = true;
     try {
+        const params = buildUrl();
         const raw = await Utils.execAsync([
-            'curl', '-fsS', '--connect-timeout', '6', '--max-time', '12', buildUrl(),
+            'weather', 'island',
+            String(params.latitude), String(params.longitude),
+            params.unit, params.city,
         ]);
-        const data = JSON.parse(raw);
-        const current = data.current ?? {};
-        const daily = (data.daily?.time ?? []).map((date, index) => ({
-            date,
-            code: data.daily.weather_code?.[index] ?? 0,
-            max: Math.round(data.daily.temperature_2m_max?.[index] ?? 0),
-            min: Math.round(data.daily.temperature_2m_min?.[index] ?? 0),
-        }));
-        const hours = (data.hourly?.time ?? []).map((time, index) => ({
-            time,
-            temp: Math.round(data.hourly.temperature_2m?.[index] ?? 0),
-            code: data.hourly.weather_code?.[index] ?? 0,
-            isDay: !!Number(data.hourly.is_day?.[index] ?? 1),
-        }));
-        const value = {
-            ok: true,
-            temp: Math.round(current.temperature_2m ?? 0),
-            feels: Math.round(current.apparent_temperature ?? 0),
-            code: Number(current.weather_code ?? 0),
-            isDay: !!Number(current.is_day ?? 1),
-            wind: Math.round(current.wind_speed_10m ?? 0),
-            humidity: Math.round(current.relative_humidity_2m ?? 0),
-            daily: daily.slice(0, 5),
-            hourly: hours,
-            updatedAt: Date.now(),
-            city: coords().city,
-            error: '',
-        };
+        const value = JSON.parse(raw);
         weather.value = value;
-        writeCache(value);
         return value;
     } catch (error) {
         weather.value = {

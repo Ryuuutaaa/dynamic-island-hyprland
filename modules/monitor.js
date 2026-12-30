@@ -20,29 +20,9 @@ export function refresh() {
     if (inflight)
         return inflight;
 
-    inflight = Utils.execAsync(['hyprctl', '-j', 'monitors'])
+    inflight = Utils.execAsync(['hypr-status', 'monitor-rects'])
         .then(raw => {
-            rects = JSON.parse(raw).map(m => {
-                // Hyprland: x/y sudah LOGIS (layout), tetapi width/height
-                // masih FISIK. GDK memakai koordinat logis, dan
-                // `hyprctl cursorpos` juga logis — jadi normalisasi di sini.
-                // Tanpa ini, pada scale 0.8333 lebar 1920 vs 2304 membuat
-                // hit-test bergeser ~191px dan gdkIndex tidak pernah cocok.
-                const scale = Number(m.scale) || 1;
-                return {
-                    name: m.name,
-                    id: m.id,
-                    x: m.x,
-                    y: m.y,
-                    // Bulatkan: 1920 / 0.8333333 = 2304.00009... dan GDK
-                    // melaporkan 2304. Tanpa pembulatan, perbandingan lebar
-                    // gagal dan window tidak pernah pindah monitor.
-                    w: Math.round(m.width / scale),
-                    h: Math.round(m.height / scale),
-                    scale,
-                    focused: !!m.focused,
-                };
-            });
+            rects = JSON.parse(raw);
             return rects;
         })
         .catch(() => rects)
