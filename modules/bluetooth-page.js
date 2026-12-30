@@ -14,6 +14,7 @@ const FG = hexToRgb(palette.fg);
 const ACCENT = hexToRgb(palette.accent2);
 
 const PAGE_W = 428;
+const ROW_W = PAGE_W - 10;
 const LIST_FULL = 88;
 const LIST_VOL = 60;
 
@@ -143,7 +144,7 @@ const DeviceRow = (device, onToggle) => {
             return true;
         }),
     });
-    row.set_size_request(PAGE_W, 28);
+    row.set_size_request(ROW_W, 28);
     return row;
 };
 

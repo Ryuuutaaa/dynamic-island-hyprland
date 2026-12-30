@@ -12,6 +12,7 @@ const LOCK_GLYPH = '\uf023';
 const SCAN_GLYPH = '\uf021';
 
 const PAGE_W = 428;
+const ROW_W = PAGE_W - 10;
 const LIST_H = 88;
 
 const signalClass = signal =>
@@ -69,7 +70,7 @@ const DeviceRow = (item, state, onToggle) => {
             });
         },
     });
-    row.set_size_request(PAGE_W, 28);
+    row.set_size_request(ROW_W, 28);
     return row;
 };
 

@@ -329,6 +329,10 @@ tooltip > box {
     color: __FG__;
     opacity: 0.72;
 }
+.dyn-island-bt-device:hover .dyn-island-bt-action,
+.dyn-island-wf-device:hover .dyn-island-wf-action {
+    opacity: 1;
+}
 .dyn-island-bt-action.is-on {
     color: __OK__;
     opacity: 1;
